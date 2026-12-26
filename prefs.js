@@ -6,8 +6,6 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-const SHORTCUT = 'toggle-launcher';
-
 export default class LumenPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -16,7 +14,7 @@ export default class LumenPreferences extends ExtensionPreferences {
 
         const general = new Adw.PreferencesGroup({title: 'Launcher'});
         page.add(general);
-        general.add(this._shortcutRow(window, settings));
+        general.add(this._shortcutRow(window, settings, 'toggle-launcher', 'Shortcut'));
         general.add(this._numberRow(settings, 'width', 'Width', 480, 1000, 20));
         general.add(this._numberRow(settings, 'rows-per-section', 'Results per source', 1, 10, 1));
 
@@ -28,6 +26,17 @@ export default class LumenPreferences extends ExtensionPreferences {
         page.add(sources);
         sources.add(this._switchRow(settings, 'search-windows', 'Open windows'));
         sources.add(this._switchRow(settings, 'search-providers', 'GNOME search providers'));
+
+        const clipboard = new Adw.PreferencesGroup({
+            title: 'Clipboard history',
+            description: 'Keeps the last 50 copied texts until you log out. ' +
+                'Pinned texts are saved, unencrypted, in a file only your account can read. ' +
+                'Passwords copied from a browser may be recorded.',
+        });
+        page.add(clipboard);
+        clipboard.add(this._switchRow(settings, 'clipboard-history', 'Keep a history'));
+        clipboard.add(this._switchRow(settings, 'clipboard-paused', 'Pause recording'));
+        clipboard.add(this._shortcutRow(window, settings, 'toggle-clipboard', 'Shortcut'));
     }
 
     _numberRow(settings, key, title, lower, upper, step) {
@@ -45,22 +54,22 @@ export default class LumenPreferences extends ExtensionPreferences {
         return row;
     }
 
-    _shortcutRow(window, settings) {
-        const row = new Adw.ActionRow({title: 'Shortcut', activatable: true});
+    _shortcutRow(window, settings, key, title) {
+        const row = new Adw.ActionRow({title, activatable: true});
         const label = new Gtk.ShortcutLabel({valign: Gtk.Align.CENTER, disabled_text: 'Not set'});
         row.add_suffix(label);
 
         const refresh = () => {
-            label.accelerator = settings.get_strv(SHORTCUT)[0] ?? '';
+            label.accelerator = settings.get_strv(key)[0] ?? '';
         };
-        settings.connect(`changed::${SHORTCUT}`, refresh);
+        settings.connect(`changed::${key}`, refresh);
         refresh();
 
-        row.connect('activated', () => this._captureShortcut(window, settings));
+        row.connect('activated', () => this._captureShortcut(window, settings, key));
         return row;
     }
 
-    _captureShortcut(parent, settings) {
+    _captureShortcut(parent, settings, key) {
         const dialog = new Adw.Window({
             transient_for: parent,
             modal: true,
@@ -80,7 +89,7 @@ export default class LumenPreferences extends ExtensionPreferences {
                 dialog.close();
             } else if ((mask & ~Gdk.ModifierType.SHIFT_MASK) !== 0 &&
                        Gtk.accelerator_valid(keyval, mask)) {
-                settings.set_strv(SHORTCUT, [Gtk.accelerator_name(keyval, mask)]);
+                settings.set_strv(key, [Gtk.accelerator_name(keyval, mask)]);
                 dialog.close();
             }
             return Gdk.EVENT_STOP;

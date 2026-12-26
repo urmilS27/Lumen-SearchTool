@@ -1,6 +1,6 @@
 # Lumen
 
-A keyboard launcher for GNOME Shell 46. Press Ctrl+Space, type a few letters, press Enter.
+A keyboard launcher and clipboard history for GNOME Shell 46. Press Ctrl+Space, type a few letters, press Enter. Press Super+V to paste something you copied earlier.
 
 ![Lumen showing results for "sett"](docs/images/search.png)
 
@@ -16,6 +16,10 @@ One search covers:
 - **Calculations**, such as `15% of 240`; Enter copies the answer
 - **GNOME search providers**, such as Files, Settings, Characters and Clocks
 
+Super+V opens the clipboard history: the last 50 texts you copied, newest first. Choose one and press Enter to paste it into the app you were using. Pin the ones you use often.
+
+![Lumen showing the clipboard history](docs/images/clipboard.png)
+
 It follows the system light or dark style.
 
 ![Lumen in the light style with a calculation](docs/images/light.png)
@@ -24,7 +28,7 @@ It follows the system light or dark style.
 
 - GNOME Shell 46 (the version in Ubuntu 24.04). Other versions are untested, and GNOME will not load it on them.
 - `gnome-extensions`, which comes with GNOME Shell.
-- Node.js 22 or later, only to run the calculator tests.
+- Node.js 22 or later, only to run the unit tests.
 
 There is nothing to build and there are no packages to install.
 
@@ -49,6 +53,14 @@ gnome-extensions enable lumen@local
 
 This is needed once. After that Lumen starts at every login.
 
+GNOME uses Super+V for the notification list. To give it to Lumen, leave the list on Super+M only:
+
+```bash
+gsettings set org.gnome.shell.keybindings toggle-message-tray "['<Super>m']"
+```
+
+Or choose another clipboard shortcut in the preferences.
+
 If Ctrl+Space does nothing, another program probably holds that shortcut. Choose a different one in the preferences.
 
 ### Update
@@ -60,6 +72,8 @@ Run `./install.sh` again and restart GNOME Shell.
 ```bash
 gnome-extensions uninstall lumen@local
 dconf reset -f /org/gnome/shell/extensions/lumen/
+rm -r ~/.local/share/lumen                                        # pinned texts, if any
+gsettings reset org.gnome.shell.keybindings toggle-message-tray   # Super+V back to GNOME
 ```
 
 ## Use
@@ -71,6 +85,22 @@ dconf reset -f /org/gnome/shell/extensions/lumen/
 | Enter | Open the result, or copy a calculation |
 | Ctrl+Enter | Open a new window of the app |
 | Escape, or a click outside | Close |
+
+### Clipboard history
+
+| Key | Action |
+| --- | --- |
+| Super+V | Open or close |
+| Type | Filter |
+| Enter | Paste into the app you came from |
+| Ctrl+P | Pin or unpin |
+| Delete, at the end of the text | Remove |
+
+The list ends with two actions, **Clear all** (pinned items stay) and **Pause clipboard history**.
+
+It holds text only, up to 256 KB per copy. Clipboard entries do not appear in the normal search.
+
+To paste, Lumen presses Ctrl+V, or Ctrl+Shift+V in a terminal. If an app uses another shortcut, such as the terminal inside a code editor, paste by hand: the text is already on the clipboard.
 
 ### Calculations
 
@@ -96,18 +126,29 @@ gnome-extensions prefs lumen@local
 | Results per source | 4 |
 | Open windows | On |
 | GNOME search providers | On |
+| Keep a clipboard history | On |
+| Pause recording | Off |
+| Clipboard shortcut | Super+V |
 
 To choose individual providers, use Settings > Search. Lumen follows that list.
 
 ## Privacy
 
-Lumen makes no network requests and stores no search history. When search providers are on, it sends what you type to them, as the GNOME overview does. What a provider does with it is up to that app.
+Lumen makes no network requests and keeps no record of searches. When search providers are on, it sends what you type to them, as the GNOME overview does. What a provider does with it is up to that app.
+
+The clipboard history records the text you copy:
+
+- It stays in memory and is gone when you log out, restart GNOME Shell or turn Lumen off. Locking the screen keeps it.
+- **Pinned** texts are saved, unencrypted, in `~/.local/share/lumen/pinned.json`, which only your account can read. Do not pin passwords.
+- Copies that a password manager marks as secret, as KeePassXC does, are skipped. Many browser password extensions do not mark theirs, so **those passwords are recorded**. Pause the history first, or remove the entry afterwards.
+- Turning off "Keep a history" stops the recording and forgets everything except pinned texts.
 
 ## Develop
 
 ```bash
-npm test              # calculator tests
-npm run test:shell    # presses real keys in a separate headless GNOME Shell, about 40 seconds
+npm test                        # calculator and history tests
+npm run test:shell              # real key presses in a separate GNOME Shell (Wayland)
+npm run test:shell -- --x11     # the same on X11, needs Xvfb
 ```
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and how to add a search source.

@@ -1,8 +1,8 @@
 {
   "name": "lumen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "A keyboard launcher for GNOME Shell 46.",
+  "description": "A keyboard launcher and clipboard history for GNOME Shell 46.",
   "license": "GPL-2.0-or-later",
   "type": "module",
   "scripts": {

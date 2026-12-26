@@ -146,6 +146,11 @@ class ProviderSource {
 }
 
 export class Engine {
+    hint = 'Search';
+    emptyText = 'No results';
+    keys = '';
+    searchesEmpty = false;
+
     /**
      * @param {Gio.Settings} settings - the extension's settings
      * @param {Function} onResults - called with (sourceId, title, items) as each source answers

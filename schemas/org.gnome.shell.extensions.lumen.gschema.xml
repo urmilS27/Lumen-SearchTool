@@ -23,5 +23,17 @@
       <default>true</default>
       <summary>Include GNOME search providers such as Files and Settings</summary>
     </key>
+    <key name="toggle-clipboard" type="as">
+      <default><![CDATA[['<Super>v']]]></default>
+      <summary>Shortcut that opens and closes the clipboard history</summary>
+    </key>
+    <key name="clipboard-history" type="b">
+      <default>true</default>
+      <summary>Keep a history of copied text</summary>
+    </key>
+    <key name="clipboard-paused" type="b">
+      <default>false</default>
+      <summary>Stop recording new copies, and keep the history</summary>
+    </key>
   </schema>
 </schemalist>

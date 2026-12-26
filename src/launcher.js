@@ -8,6 +8,7 @@ import St from 'gi://St';
 import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {ClipboardSearch} from './clipboard.js';
 import {Engine} from './engine.js';
 
 const ICON_SIZE = 32;
@@ -20,9 +21,9 @@ const CLOSE_MS = 80;
 export class Launcher {
     constructor(settings) {
         this._settings = settings;
-        this._engine = new Engine(settings,
-            (...results) => this._showSection(...results),
-            () => this._onSearchFinished());
+        // What the launcher searches in each mode. Both have the same methods.
+        this._engines = {search: this._createEngine(Engine, settings)};
+        this._engine = this._engines.search;
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
 
         this._grab = null;
@@ -30,8 +31,22 @@ export class Launcher {
         this._selected = null;
         this._generation = 0;
         this._activateWhenReady = null;
+        this._startWindow = null;
 
         this._build();
+    }
+
+    _createEngine(EngineClass, subject) {
+        return new EngineClass(subject,
+            (...results) => this._showSection(...results),
+            () => this._onSearchFinished());
+    }
+
+    /** @param {Clipboard|null} clipboard - null when clipboard history is off */
+    setClipboard(clipboard) {
+        if (this._engine === this._engines.clipboard)
+            this.close();
+        this._engines.clipboard = clipboard && this._createEngine(ClipboardSearch, clipboard);
     }
 
     get isOpen() {
@@ -65,8 +80,6 @@ export class Launcher {
 
         this._entry = new St.Entry({
             style_class: 'lumen-entry',
-            hint_text: 'Search',
-            accessible_name: 'Search',
             can_focus: true,
             x_expand: true,
             primary_icon: new St.Icon({
@@ -78,6 +91,9 @@ export class Launcher {
             (_actor, event) => this._onKeyPress(event));
         this._panel.add_child(this._entry);
 
+        this._empty = new St.Label({style_class: 'lumen-empty', visible: false});
+        this._panel.add_child(this._empty);
+
         this._list = new St.BoxLayout({style_class: 'lumen-list', vertical: true, x_expand: true});
         this._scroll = new St.ScrollView({
             style_class: 'lumen-scroll',
@@ -88,24 +104,34 @@ export class Launcher {
         });
         this._panel.add_child(this._scroll);
 
-        this._empty = new St.Label({
-            style_class: 'lumen-empty', text: 'No results', visible: false,
-        });
-        this._panel.add_child(this._empty);
+        this._keys = new St.Label({style_class: 'lumen-keys'});
+        this._panel.add_child(this._keys);
 
         Main.layoutManager.modalDialogGroup.add_child(this._overlay);
     }
 
-    toggle() {
-        if (this.isOpen)
+    /** @param {string} mode - 'search' or 'clipboard' */
+    toggle(mode) {
+        const engine = this._engines[mode];
+        if (this.isOpen && this._engine === engine) {
             this.close();
-        else if (Main.actionMode === Shell.ActionMode.NORMAL)
+        } else if (this.isOpen) {
+            this._engine.cancel();
+            this._engine = engine;
+            this._reset();
+            this._search();
+        } else if (Main.actionMode === Shell.ActionMode.NORMAL) {
+            this._engine = engine;
             this.open();
+        }
     }
 
     open() {
         if (this.isOpen)
             return;
+
+        // Taking the keyboard can clear the focus, so note where a paste should go first.
+        this._startWindow = global.display.focus_window;
 
         this._overlay.remove_all_transitions();
         this._panel.remove_all_transitions();
@@ -121,6 +147,7 @@ export class Launcher {
         }
         this._grab = grab;
         this._entry.grab_key_focus();
+        this._search();
 
         Main.layoutManager.connectObject('monitors-changed', () => this.close(), this);
 
@@ -175,19 +202,30 @@ export class Launcher {
         else
             this._panel.add_style_class_name('light');
 
+        this._reset();
+    }
+
+    _reset() {
         this._entry.set_text('');
+        this._entry.hint_text = this._engine.hint;
+        this._entry.accessible_name = this._engine.hint;
+        this._keys.text = this._engine.keys;
+        this._keys.visible = this._engine.keys !== '';
         this._clear();
     }
 
     _onTextChanged() {
+        if (this.isOpen)
+            this._search();
+    }
+
+    _search() {
         this._generation++;
         this._activateWhenReady = null;
         this._empty.hide();
-        if (!this.isOpen)
-            return;
 
         const text = this._entry.get_text();
-        if (text.trim()) {
+        if (text.trim() || this._engine.searchesEmpty) {
             this._engine.search(text);
         } else {
             this._engine.cancel();
@@ -234,7 +272,7 @@ export class Launcher {
         const rows = this._rows();
         this._scroll.visible = rows.length > 0;
         const kept = keepSelection ? rows.find(row => row.key === selectedKey) : null;
-        this._select(kept ?? rows[0] ?? null);
+        this._select(kept ?? this._defaultRow(rows));
 
         if (this._activateWhenReady && this._selected?.generation === this._generation)
             this._activate(this._selected, this._activateWhenReady.newWindow);
@@ -252,9 +290,22 @@ export class Launcher {
             }
         }
         const rows = this._rows();
-        this._select(this._selected ?? rows[0] ?? null);
+        this._select(this._selected ?? this._defaultRow(rows));
         this._scroll.visible = rows.length > 0;
-        this._empty.visible = rows.length === 0;
+        this._scrollToSelected();
+
+        const typed = this._entry.get_text().trim() !== '';
+        this._empty.text = typed ? 'No results' : this._engine.emptyText;
+        this._empty.visible = typed
+            ? rows.length === 0
+            : rows.every(row => row.item.isAction);
+    }
+
+    // An action such as "Clear all" is preselected only when the user typed its name.
+    _defaultRow(rows) {
+        const typed = this._entry.get_text().trim() !== '';
+        return rows.find(row => row.item.isPreferred) ??
+            rows.find(row => typed || !row.item.isAction) ?? null;
     }
 
     _createRow(sourceId, item) {
@@ -324,15 +375,50 @@ export class Launcher {
         const rows = this._rows();
         if (!rows.length)
             return;
-        const index = rows.indexOf(this._selected);
+        // With nothing selected, Down starts at the first row and Up at the last.
+        const index = this._selected ? rows.indexOf(this._selected) : step > 0 ? -1 : 0;
         this._select(rows[(index + step + rows.length) % rows.length], true);
+        this._scrollToSelected();
+    }
+
+    _scrollToSelected() {
+        const rows = this._rows();
+        if (!this._selected)
+            return;
+        // New rows have no size yet, and scrolling needs one. Asking for it forces the layout.
+        this._selected.actor.get_allocation_box();
         if (this._selected === rows[0])
             this._scroll.vadjustment.value = 0;
         else
             ensureActorVisibleInScrollView(this._scroll, this._selected.actor);
     }
 
+    // Changes the selected clipboard entry, then shows the list again.
+    _changeEntry(change, selectNext) {
+        const row = this._selected;
+        if (!row || row.item.isAction)
+            return;
+        const index = this._rows().indexOf(row);
+        change(row.item);
+        this._search();
+        const rows = this._rows();
+        const next = selectNext(rows, index, row.item.id);
+        this._select(next && !next.item.isAction ? next : this._defaultRow(rows), true);
+        this._scrollToSelected();
+    }
+
+    _pinSelected() {
+        this._changeEntry(item => this._engine.togglePin(item),
+            (rows, _index, id) => rows.find(row => row.item.id === id));
+    }
+
+    _removeSelected() {
+        this._changeEntry(item => this._engine.remove(item),
+            (rows, index) => rows[index]?.item.isAction ? rows[index - 1] : rows[index]);
+    }
+
     _onKeyPress(event) {
+        const inClipboard = this._engine === this._engines.clipboard;
         const control = (event.get_state() & Clutter.ModifierType.CONTROL_MASK) !== 0;
         switch (event.get_key_symbol()) {
         case Clutter.KEY_Escape:
@@ -345,6 +431,20 @@ export class Launcher {
         case Clutter.KEY_Up:
         case Clutter.KEY_ISO_Left_Tab:
             this._move(-1);
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_p:
+        case Clutter.KEY_P:
+            if (!inClipboard || !control)
+                return Clutter.EVENT_PROPAGATE;
+            this._pinSelected();
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_Delete:
+        case Clutter.KEY_KP_Delete:
+            // In the middle of the text, Delete still edits the text.
+            if (!inClipboard || this._entry.clutter_text.cursor_position !== -1 ||
+                this._entry.clutter_text.get_selection())
+                return Clutter.EVENT_PROPAGATE;
+            this._removeSelected();
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Return:
         case Clutter.KEY_KP_Enter:
@@ -362,7 +462,7 @@ export class Launcher {
     _activate(row, newWindow) {
         this.close();
         try {
-            row.item.activate(newWindow);
+            row.item.activate(newWindow, this._startWindow);
         } catch (error) {
             logError(error, `Lumen: could not open ${row.key}`);
         }
@@ -370,10 +470,11 @@ export class Launcher {
 
     destroy() {
         this.close();
-        this._engine.destroy();
+        this._engines.search.destroy();
         this._overlay.remove_all_transitions();
         this._overlay.destroy();
         this._sections.clear();
         this._selected = null;
+        this._startWindow = null;
     }
 }
