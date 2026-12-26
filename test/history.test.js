@@ -5,8 +5,8 @@ import {History} from '../src/history.js';
 
 const texts = history => history.entries.map(entry => entry.text);
 const filled = (limit, ...items) => {
-    const history = new History(limit);
-    items.forEach(text => history.add(text));
+    const history = new History(limit, limit);
+    items.forEach(text => history.addText(text));
     return history;
 };
 const idOf = (history, text) => history.entries.find(entry => entry.text === text).id;
@@ -30,15 +30,15 @@ test('the oldest copy goes when the limit is reached', () => {
 test('pinned entries do not count towards the limit and do not move', () => {
     const history = filled(2, 'a', 'b');
     history.togglePin(idOf(history, 'a'));
-    ['c', 'd', 'a'].forEach(text => history.add(text));
+    ['c', 'd', 'a'].forEach(text => history.addText(text));
     assert.deepEqual(texts(history), ['d', 'c', 'a']);
-    assert.deepEqual(history.pinnedTexts, ['a']);
+    assert.deepEqual(history.pinned.map(entry => entry.text), ['a']);
 });
 
 test('unpinning applies the limit', () => {
     const history = filled(1, 'a');
     history.togglePin(idOf(history, 'a'));
-    history.add('b');
+    history.addText('b');
     history.togglePin(idOf(history, 'a'));
     assert.deepEqual(texts(history), ['b']);
 });
@@ -51,9 +51,9 @@ test('clearing keeps pinned entries', () => {
 });
 
 test('restored entries are pinned and keep their order', () => {
-    const history = new History(1);
+    const history = new History(1, 1);
     history.restorePinned(['x', 'y']);
-    assert.deepEqual(history.pinnedTexts, ['x', 'y']);
+    assert.deepEqual(history.pinned.map(entry => entry.text), ['x', 'y']);
 });
 
 test('filter needs every term and ignores case', () => {
@@ -66,4 +66,30 @@ test('remove deletes one entry', () => {
     const history = filled(5, 'a', 'b');
     history.remove(idOf(history, 'b'));
     assert.deepEqual(texts(history), ['a']);
+});
+
+const image = (name, width = 4, height = 3) =>
+    ({bytes: {name, equal: other => other.name === name}, width, height});
+
+test('images are described, searchable and not repeated', () => {
+    const history = filled(5, 'Image 4 × 3');
+    [image('a'), image('b'), image('a')].forEach(item => history.addImage(item));
+    assert.deepEqual(history.entries.map(entry => entry.image?.bytes.name), ['a', 'b', undefined]);
+    assert.equal(history.filter(['image', '4']).length, 3);
+});
+
+test('images have their own, lower limit', () => {
+    const history = new History(4, 2);
+    ['a', 'b', 'c'].forEach(name => {
+        history.addText(name);
+        history.addImage(image(name));
+    });
+    assert.deepEqual(history.entries.map(entry => entry.image ? `(${entry.image.bytes.name})` : entry.text),
+        ['(c)', 'c', '(b)', 'b']);
+});
+
+test('pinned images are restored', () => {
+    const history = new History(1, 0);
+    history.restorePinned(['x', image('a', 8, 6)]);
+    assert.deepEqual(texts(history), ['x', 'Image 8 × 6']);
 });

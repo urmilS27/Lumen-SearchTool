@@ -41,7 +41,7 @@ run_suite() (
   trap cleanup EXIT
   mkdir -p "$out" "$home"/{config,cache,state,run} "$home/data/gnome-shell/extensions"
   chmod 700 "$home/run"
-  rm -f "$out"/{results,entry}.txt "$out/terminal-paste"
+  rm -f "$out"/{results,entry,image}.txt "$out/terminal-paste"
 
   extensions="$home/data/gnome-shell/extensions"
   mkdir "$extensions/lumen@local"

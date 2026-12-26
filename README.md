@@ -16,7 +16,7 @@ One search covers:
 - **Calculations**, such as `15% of 240`; Enter copies the answer
 - **GNOME search providers**, such as Files, Settings, Characters and Clocks
 
-Super+V opens the clipboard history: the last 50 texts you copied, newest first. Choose one and press Enter to paste it into the app you were using. Pin the ones you use often.
+Super+V opens the clipboard history: your last 50 copies, text and images, newest first. Choose one and press Enter to paste it into the app you were using. Pin the ones you use often.
 
 ![Lumen showing the clipboard history](docs/images/clipboard.png)
 
@@ -72,7 +72,7 @@ Run `./install.sh` again and restart GNOME Shell.
 ```bash
 gnome-extensions uninstall lumen@local
 dconf reset -f /org/gnome/shell/extensions/lumen/
-rm -r ~/.local/share/lumen                                        # pinned texts, if any
+rm -r ~/.local/share/lumen                                        # pinned items, if any
 gsettings reset org.gnome.shell.keybindings toggle-message-tray   # Super+V back to GNOME
 ```
 
@@ -98,9 +98,16 @@ gsettings reset org.gnome.shell.keybindings toggle-message-tray   # Super+V back
 
 The list ends with two actions, **Clear all** (pinned items stay) and **Pause clipboard history**.
 
-It holds text only, up to 256 KB per copy. Clipboard entries do not appear in the normal search.
+| Kept | Limit |
+| --- | --- |
+| Copies in total | 50 |
+| Images among them | 10 |
+| Size of one text | 256 KB |
+| Size of one image | 8 MB and 50 megapixels |
 
-To paste, Lumen presses Ctrl+V, or Ctrl+Shift+V in a terminal. If an app uses another shortcut, such as the terminal inside a code editor, paste by hand: the text is already on the clipboard.
+Pinned items do not count towards the first two. Larger copies are skipped, but still paste normally. Find images by typing `image` or their size, such as `1920`. A file copied in Files is kept as its path, not its content. Clipboard entries do not appear in the normal search.
+
+To paste, Lumen presses Ctrl+V, or Ctrl+Shift+V for text in a terminal. If an app uses another shortcut, such as the terminal inside a code editor, paste by hand: the item is already on the clipboard.
 
 ### Calculations
 
@@ -127,6 +134,7 @@ gnome-extensions prefs lumen@local
 | Open windows | On |
 | GNOME search providers | On |
 | Keep a clipboard history | On |
+| Include images | On |
 | Pause recording | Off |
 | Clipboard shortcut | Super+V |
 
@@ -136,12 +144,12 @@ To choose individual providers, use Settings > Search. Lumen follows that list.
 
 Lumen makes no network requests and keeps no record of searches. When search providers are on, it sends what you type to them, as the GNOME overview does. What a provider does with it is up to that app.
 
-The clipboard history records the text you copy:
+The clipboard history records the text and images you copy, including screenshots copied to the clipboard:
 
 - It stays in memory and is gone when you log out, restart GNOME Shell or turn Lumen off. Locking the screen keeps it.
-- **Pinned** texts are saved, unencrypted, in `~/.local/share/lumen/pinned.json`, which only your account can read. Do not pin passwords.
+- **Pinned** items are saved, unencrypted, in `~/.local/share/lumen/`, which only your account can read. Do not pin passwords. Unpinning an item deletes its saved copy.
 - Copies that a password manager marks as secret, as KeePassXC does, are skipped. Many browser password extensions do not mark theirs, so **those passwords are recorded**. Pause the history first, or remove the entry afterwards.
-- Turning off "Keep a history" stops the recording and forgets everything except pinned texts.
+- Turning off "Keep a history" stops the recording and forgets everything except pinned items.
 
 ## Develop
 

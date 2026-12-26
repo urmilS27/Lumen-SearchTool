@@ -31,6 +31,10 @@
       <default>true</default>
       <summary>Keep a history of copied text</summary>
     </key>
+    <key name="clipboard-images" type="b">
+      <default>true</default>
+      <summary>Keep copied images as well as text</summary>
+    </key>
     <key name="clipboard-paused" type="b">
       <default>false</default>
       <summary>Stop recording new copies, and keep the history</summary>

@@ -32,7 +32,7 @@ Lumen is a GNOME Shell extension: JavaScript modules that GNOME Shell loads into
 The launcher has two modes, `search` and `clipboard`. Each has an engine with the same methods (`Engine` and `ClipboardSearch`), so the window code is shared.
 
 1. `Clipboard` listens for `owner-changed` on the shell's clipboard, which works on X11 and Wayland.
-2. It skips copies marked with `x-kde-passwordManagerHint`, copies without text and copies over 256 KB, then adds the text to `History`.
+2. It skips copies marked with `x-kde-passwordManagerHint` and copies that are too large, then adds the text or PNG image to `History`. When a copy has both, the text is kept.
 3. Enter puts the chosen text on the clipboard and closes the launcher. `Paster` waits until the window that was active before has the focus again, then presses its paste shortcut. If the focus goes elsewhere, it does not paste.
 
 GNOME turns extensions off while the screen is locked. `extension.js` keeps the history in a module variable during that time only.
@@ -41,7 +41,8 @@ GNOME turns extensions off while the screen is locked. `extension.js` keeps the 
 
 - **One key press counts once.** X11 can deliver the same shortcut press twice. `extension.js` ignores a press with the same time as the last one.
 - **Enter pastes the newest copy**, even though pinned items are listed above it.
-- **Only pinned texts reach the disk**, in a file with mode 600.
+- **Only pinned items reach the disk**, in files with mode 600: texts in `pinned.json`, images in `images/`, named by their SHA-256.
+- **Images are never decoded in Lumen's code.** It reads the size from the PNG header and rejects huge ones; GNOME Shell makes the thumbnail in the background.
 - **Old rows are never opened by Enter.** Rows from the previous query stay visible until their source answers, so the list does not flash. Each row records the query it belongs to (`generation`). If Enter is pressed too early, the launcher waits for a current row.
 - **Late results do not move the selection.** Once a current row is selected, it stays selected.
 - **A still pointer does not select.** Rows react to pointer motion, not to rows moving under the pointer.

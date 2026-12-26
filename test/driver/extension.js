@@ -156,8 +156,9 @@ export default class Driver extends Extension {
         await this._press(Control_L, space);
         await sleep(200);
         await this._type('zzqqxx');
-        await sleep(2500);
-        this._check('says when nothing matches', launcher._empty.visible, titles().join(', '));
+        // The message waits for the slowest search provider.
+        this._check('says when nothing matches',
+            await this._waitFor(() => launcher._empty.visible, 100), titles().join(', '));
         await this._screenshot('5-none');
         await this._press(Control_L, space);
         await sleep(200);
@@ -254,7 +255,7 @@ export default class Driver extends Extension {
     async _runClipboard(extension) {
         const {KEY_Super_L: Super_L, KEY_Control_L: Control_L, KEY_space: space,
             KEY_Escape: Escape, KEY_Down: Down, KEY_Return: Return, KEY_Delete: Delete,
-            KEY_a: a, KEY_c: c, KEY_k: k, KEY_l: l, KEY_p: p, KEY_v: v} = Clutter;
+            KEY_a: a, KEY_c: c, KEY_j: j, KEY_k: k, KEY_l: l, KEY_p: p, KEY_v: v} = Clutter;
         let launcher = extension.stateObj._launcher;
         const history = () => extension.stateObj._clipboard.history.entries.map(entry => entry.text);
         const titles = () => launcher._rows().filter(row => !row.item.isAction)
@@ -354,6 +355,45 @@ export default class Driver extends Extension {
         this._check('Enter pastes into the app',
             await this._waitFor(() => entryText() === 'https://example.org/a-long-address'),
             entryText());
+
+        const images = () => extension.stateObj._clipboard.history.entries
+            .filter(entry => entry.image);
+        await this._press(Control_L, j);
+        this._check('records an image', await this._waitFor(() => images().length === 1));
+        await copy('after the image');
+        await open();
+        await this._type('image 320');
+        await sleep(500);
+        this._check('images can be searched by size', titles()[0] === 'Image 320 × 200',
+            titles().join('|'));
+        await this._screenshot('image');
+        const imageFiles = () => {
+            const folder = `${GLib.get_user_data_dir()}/lumen/images`;
+            return [...Gio.File.new_for_path(folder).enumerate_children(
+                'standard::name,unix::mode', Gio.FileQueryInfoFlags.NONE, null)]
+                .map(info => info.get_attribute_uint32('unix::mode') & 0o777);
+        };
+        await this._press(Control_L, p);
+        this._check('a pinned image is saved in a private file',
+            imageFiles().join() === `${0o600}`, imageFiles().join());
+        await this._press(Return);
+        this._check('Enter pastes an image', await this._waitFor(
+            () => read(`${OUT}/image.txt`) === '320x200'), read(`${OUT}/image.txt`));
+        Main.extensionManager.disableExtension('lumen@local');
+        await sleep(300);
+        Main.extensionManager.enableExtension('lumen@local');
+        await sleep(300);
+        launcher = extension.stateObj._launcher;
+        this._check('a pinned image is loaded again', images().length === 1 &&
+            images()[0].image.width === 320, `${images().length}`);
+        extension.stateObj._clipboard.togglePin(images()[0].id);
+        this._check('unpinning deletes its file', imageFiles().length === 0);
+        extension.stateObj._clipboard.remove(images()[0].id);
+        extension.stateObj._settings.set_boolean('clipboard-images', false);
+        await this._press(Control_L, j);
+        await sleep(500);
+        this._check('images can be turned off', images().length === 0);
+        await copy('text beside it');
 
         // A terminal pastes with another shortcut.
         await copy(`touch '${OUT}/terminal-paste'`);

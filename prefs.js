@@ -29,12 +29,13 @@ export default class LumenPreferences extends ExtensionPreferences {
 
         const clipboard = new Adw.PreferencesGroup({
             title: 'Clipboard history',
-            description: 'Keeps the last 50 copied texts until you log out. ' +
-                'Pinned texts are saved, unencrypted, in a file only your account can read. ' +
+            description: 'Keeps your last 50 copies until you log out. ' +
+                'Pinned items are saved, unencrypted, in files only your account can read. ' +
                 'Passwords copied from a browser may be recorded.',
         });
         page.add(clipboard);
         clipboard.add(this._switchRow(settings, 'clipboard-history', 'Keep a history'));
+        clipboard.add(this._switchRow(settings, 'clipboard-images', 'Include images'));
         clipboard.add(this._switchRow(settings, 'clipboard-paused', 'Pause recording'));
         clipboard.add(this._shortcutRow(window, settings, 'toggle-clipboard', 'Shortcut'));
     }

@@ -2,6 +2,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -9,37 +10,106 @@ import St from 'gi://St';
 import {History} from './history.js';
 
 const HISTORY_LIMIT = 50;
-const MAX_BYTES = 256 * 1024;
+const IMAGE_LIMIT = 10;
+const MAX_TEXT_BYTES = 256 * 1024;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+// A small file can unpack to a huge picture, so the size in pixels is limited too.
+const MAX_IMAGE_PIXELS = 50_000_000;
+const THUMBNAIL_SIZE = 44;
 const TITLE_LENGTH = 200;
 const TEXT_TYPES = ['text/plain;charset=utf-8', 'UTF8_STRING', 'text/plain', 'STRING'];
+// Programs that offer images offer PNG, whatever else they offer.
+const IMAGE_TYPE = 'image/png';
 // Password managers that follow the KDE convention offer this type beside a secret.
 const SECRET_TYPE = 'x-kde-passwordManagerHint';
 const TERMINAL_CLASS = /terminal|console|konsole|kitty|alacritty|ghostty|wezterm|ptyxis|tilix|terminator|^foot/i;
 const FOCUS_CHECK_MS = 50;
 const FOCUS_CHECKS = 20;
 
-const PINNED_FILE = GLib.build_filenamev([GLib.get_user_data_dir(), 'lumen', 'pinned.json']);
+const DATA_FOLDER = GLib.build_filenamev([GLib.get_user_data_dir(), 'lumen']);
+const PINNED_FILE = GLib.build_filenamev([DATA_FOLDER, 'pinned.json']);
+const IMAGE_FOLDER = GLib.build_filenamev([DATA_FOLDER, 'images']);
+const IMAGE_NAME = /^[0-9a-f]{64}\.png$/;
 
+/** Reads the size from the start of a PNG file. Returns null when it is not one we can show. */
+function parseImage(bytes) {
+    const header = bytes.toArray().slice(0, 24);
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (header.length < 24 || signature.some((byte, index) => header[index] !== byte))
+        return null;
+    const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+    const [width, height] = [view.getUint32(16), view.getUint32(20)];
+    if (!width || !height || width * height > MAX_IMAGE_PIXELS)
+        return null;
+    return {bytes, width, height};
+}
+
+function imageName(image) {
+    // Kept on the image, because hashing a large one takes a moment.
+    image.name ??= `${GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, image.bytes)}.png`;
+    return image.name;
+}
+
+function loadImage(name) {
+    if (!IMAGE_NAME.test(name))
+        return null;
+    try {
+        const [, data] = GLib.file_get_contents(GLib.build_filenamev([IMAGE_FOLDER, name]));
+        return parseImage(new GLib.Bytes(data));
+    } catch (error) {
+        logError(error, `Lumen: could not read the pinned image ${name}`);
+        return null;
+    }
+}
+
+// pinned.json is a list of texts and {"image": name} objects.
 function loadPinned() {
     if (!GLib.file_test(PINNED_FILE, GLib.FileTest.EXISTS))
         return [];
     try {
         const [, bytes] = GLib.file_get_contents(PINNED_FILE);
-        const texts = JSON.parse(new TextDecoder().decode(bytes));
-        return Array.isArray(texts) ? texts.filter(text => typeof text === 'string') : [];
+        const saved = JSON.parse(new TextDecoder().decode(bytes));
+        if (!Array.isArray(saved))
+            return [];
+        return saved
+            .map(item => typeof item === 'string' ? item : loadImage(item?.image ?? ''))
+            .filter(content => content !== null);
     } catch (error) {
         logError(error, `Lumen: could not read ${PINNED_FILE}`);
         return [];
     }
 }
 
-function savePinned(texts) {
+function savePinned(entries) {
     try {
-        GLib.mkdir_with_parents(GLib.path_get_dirname(PINNED_FILE), 0o700);
-        GLib.file_set_contents_full(PINNED_FILE, JSON.stringify(texts),
+        GLib.mkdir_with_parents(IMAGE_FOLDER, 0o700);
+        const names = new Set();
+        for (const {image} of entries.filter(entry => entry.image)) {
+            const name = imageName(image);
+            const path = GLib.build_filenamev([IMAGE_FOLDER, name]);
+            names.add(name);
+            if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
+                GLib.file_set_contents_full(path, image.bytes.toArray(),
+                    GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+            }
+        }
+        const saved = entries.map(({text, image}) => image ? {image: imageName(image)} : text);
+        GLib.file_set_contents_full(PINNED_FILE, JSON.stringify(saved),
             GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+        removeOtherImages(names);
     } catch (error) {
         logError(error, `Lumen: could not write ${PINNED_FILE}`);
+    }
+}
+
+/** Deletes the files of images that are no longer pinned. */
+function removeOtherImages(names) {
+    const folder = Gio.File.new_for_path(IMAGE_FOLDER);
+    const files = folder.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+    for (const info of files) {
+        const name = info.get_name();
+        if (IMAGE_NAME.test(name) && !names.has(name))
+            folder.get_child(name).delete(null);
     }
 }
 
@@ -51,8 +121,11 @@ class Paster {
         this._timeoutId = 0;
     }
 
-    /** @param {Meta.Window|null} window - pasted into once it has the focus again */
-    pasteInto(window) {
+    /**
+     * @param {Meta.Window|null} window - pasted into once it has the focus again
+     * @param {boolean} isImage - whether the clipboard holds an image
+     */
+    pasteInto(window, isImage) {
         this.cancel();
         if (!window)
             return;
@@ -63,13 +136,14 @@ class Paster {
             this._timeoutId = 0;
             // Never paste into a window the user did not start from.
             if (global.display.focus_window === window)
-                this._pressPaste(window);
+                this._pressPaste(window, isImage);
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    _pressPaste(window) {
-        const keys = this._isTerminal(window)
+    _pressPaste(window, isImage) {
+        // Terminals paste only text. Programs inside them that take images use Ctrl+V.
+        const keys = this._isTerminal(window) && !isImage
             ? [Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_v]
             : [Clutter.KEY_Control_L, Clutter.KEY_v];
         const press = (key, state) =>
@@ -97,7 +171,7 @@ class Paster {
     }
 }
 
-/** Records copied text while clipboard history is on and not paused. */
+/** Records copied texts and images while clipboard history is on and not paused. */
 export class Clipboard {
     /**
      * @param {Gio.Settings} settings - the extension's settings
@@ -110,7 +184,7 @@ export class Clipboard {
 
         this.history = history;
         if (!this.history) {
-            this.history = new History(HISTORY_LIMIT);
+            this.history = new History(HISTORY_LIMIT, IMAGE_LIMIT);
             this.history.restorePinned(loadPinned());
         }
 
@@ -136,48 +210,65 @@ export class Clipboard {
             return;
 
         const offered = this._selection.get_mimetypes(type);
-        const mimetype = TEXT_TYPES.find(candidate => offered.includes(candidate));
-        if (!mimetype || offered.includes(SECRET_TYPE))
+        if (offered.includes(SECRET_TYPE))
             return;
+        // Copied spreadsheet cells come as text and as a picture. The text is more useful.
+        const textType = TEXT_TYPES.find(candidate => offered.includes(candidate));
+        if (textType) {
+            this._read(textType, MAX_TEXT_BYTES,
+                bytes => this.history.addText(new TextDecoder().decode(bytes.toArray())));
+        } else if (offered.includes(IMAGE_TYPE) && this._settings.get_boolean('clipboard-images')) {
+            this._read(IMAGE_TYPE, MAX_IMAGE_BYTES, bytes => {
+                const image = parseImage(bytes);
+                if (image)
+                    this.history.addImage(image);
+            });
+        }
+    }
 
+    _read(mimetype, maxBytes, onRead) {
         const cancellable = new Gio.Cancellable();
         this._cancellable = cancellable;
         const output = Gio.MemoryOutputStream.new_resizable();
         // Asking for one byte too many shows that a copy is too large without reading it all.
-        this._selection.transfer_async(type, mimetype, MAX_BYTES + 1, output, cancellable,
-            (_selection, result) => {
-                try {
-                    this._selection.transfer_finish(result);
-                    output.close(null);
-                } catch (error) {
-                    // The program that owned the clipboard may close or copy again meanwhile.
-                    if (!cancellable.is_cancelled())
-                        console.debug(`Lumen: could not read the clipboard: ${error.message}`);
-                    return;
-                }
-                if (cancellable.is_cancelled())
-                    return;
-                const bytes = output.steal_as_bytes();
-                if (bytes.get_size() <= MAX_BYTES)
-                    this.history.add(new TextDecoder().decode(bytes.toArray()));
-            });
+        this._selection.transfer_async(Meta.SelectionType.SELECTION_CLIPBOARD, mimetype,
+            maxBytes + 1, output, cancellable, (_selection, result) => {
+            try {
+                this._selection.transfer_finish(result);
+                output.close(null);
+            } catch (error) {
+                // The program that owned the clipboard may close or copy again meanwhile.
+                if (!cancellable.is_cancelled())
+                    console.debug(`Lumen: could not read the clipboard: ${error.message}`);
+                return;
+            }
+            if (cancellable.is_cancelled())
+                return;
+            const bytes = output.steal_as_bytes();
+            if (bytes.get_size() <= maxBytes)
+                onRead(bytes);
+        });
     }
 
     paste(entry, window) {
-        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, entry.text);
-        this._paster.pasteInto(window);
+        const clipboard = St.Clipboard.get_default();
+        if (entry.image)
+            clipboard.set_content(St.ClipboardType.CLIPBOARD, IMAGE_TYPE, entry.image.bytes);
+        else
+            clipboard.set_text(St.ClipboardType.CLIPBOARD, entry.text);
+        this._paster.pasteInto(window, entry.image !== null);
     }
 
     togglePin(id) {
         this.history.togglePin(id);
-        savePinned(this.history.pinnedTexts);
+        savePinned(this.history.pinned);
     }
 
     remove(id) {
         const wasPinned = this.history.entries.find(entry => entry.id === id)?.pinned;
         this.history.remove(id);
         if (wasPinned)
-            savePinned(this.history.pinnedTexts);
+            savePinned(this.history.pinned);
     }
 
     destroy() {
@@ -230,12 +321,33 @@ export class ClipboardSearch {
     cancel() {}
 
     _createItem(entry) {
+        if (entry.image)
+            return this._createImageItem(entry);
         const lines = entry.text.trim().split('\n');
         return {
             id: entry.id,
             title: lines[0].replace(/\s+/g, ' ').slice(0, TITLE_LENGTH),
             subtitle: lines.length > 1 ? `${lines.length} lines` : '',
             createIcon: () => this._icon(entry.pinned ? 'view-pin-symbolic' : 'edit-paste-symbolic'),
+            activate: (_newWindow, window) => this._clipboard.paste(entry, window),
+        };
+    }
+
+    _createImageItem(entry) {
+        const {bytes, width, height} = entry.image;
+        const longest = Math.max(width, height);
+        return {
+            id: entry.id,
+            title: entry.text,
+            subtitle: GLib.format_size(bytes.get_size()),
+            // St.Icon stretches a picture to a square. The scale restores its proportions.
+            createIcon: () => new St.Icon({
+                gicon: new Gio.BytesIcon({bytes}),
+                icon_size: THUMBNAIL_SIZE,
+                pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
+                scale_x: width / longest,
+                scale_y: height / longest,
+            }),
             activate: (_newWindow, window) => this._clipboard.paste(entry, window),
         };
     }
