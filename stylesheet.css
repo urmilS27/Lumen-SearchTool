@@ -1,0 +1,92 @@
+.lumen-panel {
+  background-color: #1f2023;
+  color: #f2f2f3;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+}
+
+.lumen-entry,
+.lumen-entry:focus,
+.lumen-entry:hover {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  color: #f2f2f3;
+  font-size: 15pt;
+  padding: 16px 18px;
+  caret-color: #f2f2f3;
+}
+
+.lumen-entry-icon {
+  icon-size: 20px;
+  padding-right: 10px;
+  color: rgba(242, 242, 243, 0.6);
+}
+
+.lumen-entry StLabel.hint-text {
+  color: rgba(242, 242, 243, 0.5);
+}
+
+.lumen-list {
+  padding: 0 8px 8px 8px;
+}
+
+.lumen-heading {
+  font-size: 9pt;
+  font-weight: bold;
+  color: rgba(242, 242, 243, 0.6);
+  padding: 8px 10px 4px 10px;
+}
+
+.lumen-row {
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.lumen-row:selected {
+  background-color: rgba(255, 255, 255, 0.13);
+}
+
+.lumen-row-content {
+  spacing: 12px;
+}
+
+.lumen-title {
+  font-size: 11pt;
+}
+
+.lumen-subtitle {
+  font-size: 9pt;
+  color: rgba(242, 242, 243, 0.65);
+}
+
+.lumen-empty {
+  padding: 4px 20px 18px 20px;
+  color: rgba(242, 242, 243, 0.65);
+}
+
+.lumen-panel.light {
+  background-color: #fafafa;
+  color: #242428;
+  border-color: rgba(0, 0, 0, 0.14);
+}
+
+.lumen-panel.light .lumen-entry,
+.lumen-panel.light .lumen-entry:focus,
+.lumen-panel.light .lumen-entry:hover {
+  color: #242428;
+  caret-color: #242428;
+}
+
+.lumen-panel.light .lumen-row:selected {
+  background-color: rgba(0, 0, 0, 0.09);
+}
+
+.lumen-panel.light .lumen-entry-icon,
+.lumen-panel.light .lumen-entry StLabel.hint-text,
+.lumen-panel.light .lumen-heading,
+.lumen-panel.light .lumen-subtitle,
+.lumen-panel.light .lumen-empty {
+  color: rgba(36, 36, 40, 0.7);
+}

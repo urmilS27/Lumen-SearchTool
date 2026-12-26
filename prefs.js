@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
+import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk';
+
+import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+const SHORTCUT = 'toggle-launcher';
+
+export default class LumenPreferences extends ExtensionPreferences {
+    fillPreferencesWindow(window) {
+        const settings = this.getSettings();
+        const page = new Adw.PreferencesPage();
+        window.add(page);
+
+        const general = new Adw.PreferencesGroup({title: 'Launcher'});
+        page.add(general);
+        general.add(this._shortcutRow(window, settings));
+        general.add(this._numberRow(settings, 'width', 'Width', 480, 1000, 20));
+        general.add(this._numberRow(settings, 'rows-per-section', 'Results per source', 1, 10, 1));
+
+        const sources = new Adw.PreferencesGroup({
+            title: 'Sources',
+            description: 'Applications and the calculator are always on. ' +
+                'Choose individual providers in Settings, under Search.',
+        });
+        page.add(sources);
+        sources.add(this._switchRow(settings, 'search-windows', 'Open windows'));
+        sources.add(this._switchRow(settings, 'search-providers', 'GNOME search providers'));
+    }
+
+    _numberRow(settings, key, title, lower, upper, step) {
+        const row = new Adw.SpinRow({
+            title,
+            adjustment: new Gtk.Adjustment({lower, upper, step_increment: step}),
+        });
+        settings.bind(key, row, 'value', Gio.SettingsBindFlags.DEFAULT);
+        return row;
+    }
+
+    _switchRow(settings, key, title) {
+        const row = new Adw.SwitchRow({title});
+        settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+        return row;
+    }
+
+    _shortcutRow(window, settings) {
+        const row = new Adw.ActionRow({title: 'Shortcut', activatable: true});
+        const label = new Gtk.ShortcutLabel({valign: Gtk.Align.CENTER, disabled_text: 'Not set'});
+        row.add_suffix(label);
+
+        const refresh = () => {
+            label.accelerator = settings.get_strv(SHORTCUT)[0] ?? '';
+        };
+        settings.connect(`changed::${SHORTCUT}`, refresh);
+        refresh();
+
+        row.connect('activated', () => this._captureShortcut(window, settings));
+        return row;
+    }
+
+    _captureShortcut(parent, settings) {
+        const dialog = new Adw.Window({
+            transient_for: parent,
+            modal: true,
+            default_width: 380,
+            default_height: 200,
+            title: 'Set shortcut',
+            content: new Adw.StatusPage({
+                title: 'Press the new shortcut',
+                description: 'Use Ctrl, Alt or Super with another key. Escape cancels.',
+            }),
+        });
+
+        const keys = new Gtk.EventControllerKey();
+        keys.connect('key-pressed', (_controller, keyval, _keycode, state) => {
+            const mask = state & Gtk.accelerator_get_default_mod_mask();
+            if (keyval === Gdk.KEY_Escape && mask === 0) {
+                dialog.close();
+            } else if ((mask & ~Gdk.ModifierType.SHIFT_MASK) !== 0 &&
+                       Gtk.accelerator_valid(keyval, mask)) {
+                settings.set_strv(SHORTCUT, [Gtk.accelerator_name(keyval, mask)]);
+                dialog.close();
+            }
+            return Gdk.EVENT_STOP;
+        });
+        dialog.add_controller(keys);
+        dialog.present();
+    }
+}

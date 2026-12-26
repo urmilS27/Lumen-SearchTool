@@ -1,0 +1,6 @@
+{
+  "uuid": "lumen-driver@local",
+  "name": "Lumen test driver",
+  "description": "Drives Lumen inside the headless shell started by test/shell.sh.",
+  "shell-version": ["46"]
+}
