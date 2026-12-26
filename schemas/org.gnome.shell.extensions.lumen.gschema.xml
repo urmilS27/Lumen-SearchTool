@@ -39,5 +39,93 @@
       <default>false</default>
       <summary>Stop recording new copies, and keep the history</summary>
     </key>
+    <key name="gesture-three-fingers" type="b">
+      <default>true</default>
+      <summary>On X11, swipe with three fingers to show windows and switch workspaces</summary>
+    </key>
+    <key name="gesture-swipe-down-3" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="launcher"/>
+        <choice value="clipboard"/>
+        <choice value="app-windows"/>
+        <choice value="desktop"/>
+        <choice value="overview"/>
+        <choice value="next-window"/>
+        <choice value="previous-window"/>
+      </choices>
+      <default>'desktop'</default>
+      <summary>What a three-finger swipe down does</summary>
+    </key>
+    <key name="gesture-swipe-up-4" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="launcher"/>
+        <choice value="clipboard"/>
+        <choice value="app-windows"/>
+        <choice value="desktop"/>
+        <choice value="overview"/>
+        <choice value="next-window"/>
+        <choice value="previous-window"/>
+      </choices>
+      <default>'clipboard'</default>
+      <summary>What a four-finger swipe up does</summary>
+    </key>
+    <key name="gesture-swipe-down-4" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="launcher"/>
+        <choice value="clipboard"/>
+        <choice value="app-windows"/>
+        <choice value="desktop"/>
+        <choice value="overview"/>
+        <choice value="next-window"/>
+        <choice value="previous-window"/>
+      </choices>
+      <default>'launcher'</default>
+      <summary>What a four-finger swipe down does</summary>
+    </key>
+    <key name="gesture-swipe-left-4" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="launcher"/>
+        <choice value="clipboard"/>
+        <choice value="app-windows"/>
+        <choice value="desktop"/>
+        <choice value="overview"/>
+        <choice value="next-window"/>
+        <choice value="previous-window"/>
+      </choices>
+      <default>'next-window'</default>
+      <summary>What a four-finger swipe to the left does</summary>
+    </key>
+    <key name="gesture-swipe-right-4" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="launcher"/>
+        <choice value="clipboard"/>
+        <choice value="app-windows"/>
+        <choice value="desktop"/>
+        <choice value="overview"/>
+        <choice value="next-window"/>
+        <choice value="previous-window"/>
+      </choices>
+      <default>'previous-window'</default>
+      <summary>What a four-finger swipe to the right does</summary>
+    </key>
+    <key name="gesture-pinch-in-4" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="launcher"/>
+        <choice value="clipboard"/>
+        <choice value="app-windows"/>
+        <choice value="desktop"/>
+        <choice value="overview"/>
+        <choice value="next-window"/>
+        <choice value="previous-window"/>
+      </choices>
+      <default>'launcher'</default>
+      <summary>What a four-finger pinch does, on Wayland only</summary>
+    </key>
   </schema>
 </schemalist>

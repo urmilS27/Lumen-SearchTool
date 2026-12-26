@@ -14,6 +14,8 @@ import {calculate} from './calc.js';
 
 const PROVIDER_DELAY_MS = 120;
 const PROVIDER_MIN_LENGTH = 2;
+// A search provider can hang. Results that come later than this are still shown.
+const FINISH_MS = 2000;
 const CALCULATOR_APP = 'org.gnome.Calculator.desktop';
 
 /*
@@ -154,7 +156,8 @@ export class Engine {
     /**
      * @param {Gio.Settings} settings - the extension's settings
      * @param {Function} onResults - called with (sourceId, title, items) as each source answers
-     * @param {Function} onFinished - called once every source has answered
+     * @param {Function} onFinished - called when every source has answered, and
+     *     before that if one is slow
      */
     constructor(settings, onResults, onFinished) {
         this._settings = settings;
@@ -162,6 +165,7 @@ export class Engine {
         this._onFinished = onFinished;
         this._cancellable = null;
         this._delayId = 0;
+        this._finishId = 0;
 
         this._calculator = new CalculatorSource();
         this._apps = new AppSource();
@@ -223,9 +227,16 @@ export class Engine {
             if (cancellable.is_cancelled())
                 return;
             this._onResults(source.id, source.title, items);
-            if (--waiting === 0)
+            if (--waiting === 0) {
+                this._clearFinishTimeout();
                 this._onFinished();
+            }
         };
+        this._finishId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FINISH_MS, () => {
+            this._finishId = 0;
+            this._onFinished();
+            return GLib.SOURCE_REMOVE;
+        });
 
         local.forEach(run);
         if (remote.length) {
@@ -237,7 +248,15 @@ export class Engine {
         }
     }
 
+    _clearFinishTimeout() {
+        if (this._finishId) {
+            GLib.source_remove(this._finishId);
+            this._finishId = 0;
+        }
+    }
+
     cancel() {
+        this._clearFinishTimeout();
         if (this._delayId) {
             GLib.source_remove(this._delayId);
             this._delayId = 0;

@@ -5,7 +5,9 @@ import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {AppWindows} from './src/appWindows.js';
 import {Clipboard} from './src/clipboard.js';
+import {Gestures} from './src/gestures.js';
 import {Launcher} from './src/launcher.js';
 
 const LAUNCHER_SHORTCUT = 'toggle-launcher';
@@ -19,12 +21,20 @@ export default class LumenExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._launcher = new Launcher(this._settings);
-        this._bind(LAUNCHER_SHORTCUT, () => this._launcher.toggle('search'));
+        this._appWindows = new AppWindows();
+        this._bind(LAUNCHER_SHORTCUT, () => this._toggle('search'));
 
         this._settings.connectObject(
             `changed::${CLIPBOARD_ENABLED}`, () => this._syncClipboard(), this);
         this._syncClipboard();
         historyWhileLocked = null;
+
+        this._gestures = new Gestures(this._settings, this.path, this._launcher, this._appWindows);
+    }
+
+    _toggle(mode) {
+        this._appWindows.close();
+        this._launcher.toggle(mode);
     }
 
     _bind(shortcut, handler) {
@@ -49,7 +59,7 @@ export default class LumenExtension extends Extension {
         if (enabled && !this._clipboard) {
             this._clipboard = new Clipboard(this._settings, historyWhileLocked);
             this._launcher.setClipboard(this._clipboard);
-            this._bind(CLIPBOARD_SHORTCUT, () => this._launcher.toggle('clipboard'));
+            this._bind(CLIPBOARD_SHORTCUT, () => this._toggle('clipboard'));
         } else if (!enabled && this._clipboard) {
             this._removeClipboard();
         }
@@ -63,6 +73,8 @@ export default class LumenExtension extends Extension {
     }
 
     disable() {
+        this._gestures.destroy();
+        this._gestures = null;
         Main.wm.removeKeybinding(LAUNCHER_SHORTCUT);
         this._settings.disconnectObject(this);
         if (this._clipboard) {
@@ -70,6 +82,8 @@ export default class LumenExtension extends Extension {
                 historyWhileLocked = this._clipboard.history;
             this._removeClipboard();
         }
+        this._appWindows.destroy();
+        this._appWindows = null;
         this._launcher.destroy();
         this._launcher = null;
         this._settings = null;

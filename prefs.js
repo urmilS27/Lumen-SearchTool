@@ -6,6 +6,17 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+const GESTURE_ACTIONS = [
+    ['none', 'Nothing'],
+    ['launcher', 'Open Lumen'],
+    ['clipboard', 'Open the clipboard history'],
+    ['app-windows', "Show this app's windows"],
+    ['desktop', 'Show the desktop'],
+    ['overview', 'Show all windows'],
+    ['next-window', 'Next window'],
+    ['previous-window', 'Previous window'],
+];
+
 export default class LumenPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -38,6 +49,43 @@ export default class LumenPreferences extends ExtensionPreferences {
         clipboard.add(this._switchRow(settings, 'clipboard-images', 'Include images'));
         clipboard.add(this._switchRow(settings, 'clipboard-paused', 'Pause recording'));
         clipboard.add(this._shortcutRow(window, settings, 'toggle-clipboard', 'Shortcut'));
+
+        const gestures = new Adw.PreferencesGroup({
+            title: 'Touchpad gestures',
+            description: 'Repeat a gesture to undo it. On Wayland, GNOME always handles ' +
+                'three-finger swipes up and sideways itself.',
+        });
+        page.add(gestures);
+        const threeFingers = this._switchRow(settings, 'gesture-three-fingers',
+            'Three-finger swipes on X11');
+        threeFingers.subtitle = 'Up shows all windows, left and right switch workspace. ' +
+            'Three fingers down needs this too.';
+        gestures.add(threeFingers);
+        gestures.add(this._gestureRow(settings, 'gesture-swipe-down-3', 'Three fingers down'));
+        gestures.add(this._gestureRow(settings, 'gesture-swipe-up-4', 'Four fingers up'));
+        gestures.add(this._gestureRow(settings, 'gesture-swipe-down-4', 'Four fingers down'));
+        gestures.add(this._gestureRow(settings, 'gesture-swipe-left-4', 'Four fingers left'));
+        gestures.add(this._gestureRow(settings, 'gesture-swipe-right-4', 'Four fingers right'));
+        gestures.add(this._gestureRow(settings, 'gesture-pinch-in-4',
+            'Four-finger pinch (Wayland only)'));
+    }
+
+    _gestureRow(settings, key, title) {
+        const row = new Adw.ComboRow({
+            title,
+            model: Gtk.StringList.new(GESTURE_ACTIONS.map(([, label]) => label)),
+        });
+        const refresh = () => {
+            row.selected = GESTURE_ACTIONS.findIndex(([id]) => id === settings.get_string(key));
+        };
+        refresh();
+        settings.connect(`changed::${key}`, refresh);
+        row.connect('notify::selected', () => {
+            const [id] = GESTURE_ACTIONS[row.selected];
+            if (id !== settings.get_string(key))
+                settings.set_string(key, id);
+        });
+        return row;
     }
 
     _numberRow(settings, key, title, lower, upper, step) {

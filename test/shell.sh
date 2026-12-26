@@ -3,8 +3,9 @@
 #
 #   test/shell.sh [--x11] [folder]
 #
-# Both suites run at the same time. Results, screenshots and shell logs go to the folder
+# The suites run at the same time. Results, screenshots and shell logs go to the folder
 # (default: a new one in /tmp). --x11 uses an X11 session on a virtual display (needs Xvfb).
+# When memory is short, LUMEN_SUITES="search moves" runs only those suites.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -76,8 +77,9 @@ run_suite() (
 
 mkdir -p "$out"
 echo "Output: $out"
+read -ra suites <<< "${LUMEN_SUITES:-search clipboard gestures moves windows}"
 pids=()
-for suite in search clipboard; do
+for suite in "${suites[@]}"; do
   run_suite "$suite" > "$out/$suite.txt" 2>&1 &
   pids+=($!)
 done
@@ -85,5 +87,7 @@ failed=0
 for pid in "${pids[@]}"; do
   wait "$pid" || failed=1
 done
-cat "$out/search.txt" "$out/clipboard.txt"
+for suite in "${suites[@]}"; do
+  cat "$out/$suite.txt"
+done
 exit "$failed"

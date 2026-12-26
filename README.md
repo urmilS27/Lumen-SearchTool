@@ -1,6 +1,6 @@
 # Lumen
 
-A keyboard launcher and clipboard history for GNOME Shell 46. Press Ctrl+Space, type a few letters, press Enter. Press Super+V to paste something you copied earlier.
+A keyboard launcher, clipboard history and touchpad gestures for GNOME Shell 46. Press Ctrl+Space, type a few letters, press Enter. Press Super+V to paste something you copied earlier. Swipe to switch workspace or show the desktop.
 
 ![Lumen showing results for "sett"](docs/images/search.png)
 
@@ -28,6 +28,7 @@ It follows the system light or dark style.
 
 - GNOME Shell 46 (the version in Ubuntu 24.04). Other versions are untested, and GNOME will not load it on them.
 - `gnome-extensions`, which comes with GNOME Shell.
+- Python 3, only for touchpad gestures on X11. Ubuntu includes it.
 - Node.js 22 or later, only to run the unit tests.
 
 There is nothing to build and there are no packages to install.
@@ -109,6 +110,35 @@ Pinned items do not count towards the first two. Larger copies are skipped, but 
 
 To paste, Lumen presses Ctrl+V, or Ctrl+Shift+V for text in a terminal. If an app uses another shortcut, such as the terminal inside a code editor, paste by hand: the item is already on the clipboard.
 
+### Touchpad gestures
+
+| Gesture | Action | X11 | Wayland |
+| --- | --- | --- | --- |
+| Three fingers up | Show all windows; again for the app grid | Lumen | GNOME |
+| Three fingers left or right | Switch workspace | Lumen | GNOME |
+| Three fingers down | Show the desktop; again to bring the windows back | Lumen | Lumen |
+| Four fingers down | Open Lumen | Lumen | Lumen |
+| Four fingers up | Open the clipboard history | Lumen | Lumen |
+| Four fingers left or right | Next or previous window, in the order they were opened | Lumen | Lumen |
+| Four-finger pinch | Open Lumen | Not available | Lumen |
+
+Each gesture leads to its own place, whatever is open, and repeating it leaves:
+
+| Gesture | Search open | Clipboard open | All windows showing | Desktop shown |
+| --- | --- | --- | --- | --- |
+| Four fingers down | Close | Search | Search | Search |
+| Four fingers up | Clipboard | Close | Clipboard | Clipboard |
+| Three fingers up | All windows | All windows | App grid | Windows back |
+| Three fingers down | Desktop | Desktop | Close | Windows back |
+| Three fingers left or right | Workspace | Workspace | Workspace | Workspace |
+| Four fingers left or right | Window | Window | Window | Windows back |
+
+A gesture can also be set to "Show this app's windows", which places the windows of the current app side by side. Click one, or use the arrow keys and Enter. Escape or a click outside closes it. It shows the windows of the current workspace, minimized ones too.
+
+Short flicks count.
+
+Three fingers up and down assume natural scrolling, as GNOME does. With it off, they swap. If another gesture program is running on X11, Lumen's gestures may not start.
+
 ### Calculations
 
 | Supported | Example |
@@ -137,6 +167,13 @@ gnome-extensions prefs lumen@local
 | Include images | On |
 | Pause recording | Off |
 | Clipboard shortcut | Super+V |
+| Three-finger swipes on X11 | On |
+| Three fingers down | Show the desktop |
+| Four fingers up | Open the clipboard history |
+| Four fingers down | Open Lumen |
+| Four fingers left | Next window |
+| Four fingers right | Previous window |
+| Four-finger pinch | Open Lumen |
 
 To choose individual providers, use Settings > Search. Lumen follows that list.
 
@@ -154,7 +191,7 @@ The clipboard history records the text and images you copy, including screenshot
 ## Develop
 
 ```bash
-npm test                        # calculator and history tests
+npm test                        # calculator, history, swipe and grid tests
 npm run test:shell              # real key presses in a separate GNOME Shell (Wayland)
 npm run test:shell -- --x11     # the same on X11, needs Xvfb
 ```

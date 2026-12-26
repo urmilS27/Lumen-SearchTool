@@ -102,3 +102,20 @@
 .lumen-panel.light .lumen-keys {
   border-top-color: rgba(0, 0, 0, 0.1);
 }
+
+.lumen-windows {
+  background-color: rgba(18, 18, 20, 0.82);
+}
+
+.lumen-window {
+  border-radius: 12px;
+}
+
+.lumen-window:selected {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.75);
+}
+
+.lumen-window-title {
+  color: #f2f2f3;
+  font-size: 11pt;
+}

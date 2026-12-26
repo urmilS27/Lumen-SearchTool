@@ -1,8 +1,8 @@
 {
   "uuid": "lumen@local",
   "name": "Lumen",
-  "description": "A keyboard launcher in its own window: apps, open windows, calculator, GNOME search providers and clipboard history.",
+  "description": "A keyboard launcher in its own window: apps, open windows, calculator, GNOME search providers, clipboard history and touchpad gestures.",
   "shell-version": ["46"],
   "settings-schema": "org.gnome.shell.extensions.lumen",
-  "version-name": "1.2.0"
+  "version-name": "1.3.0"
 }

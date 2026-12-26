@@ -49,6 +49,16 @@ export class Launcher {
         this._engines.clipboard = clipboard && this._createEngine(ClipboardSearch, clipboard);
     }
 
+    /** Covers the monitor while the launcher is open. */
+    get actor() {
+        return this._overlay;
+    }
+
+    /** The gesture action that leads to what is shown. */
+    get mode() {
+        return this._engine === this._engines.search ? 'launcher' : 'clipboard';
+    }
+
     get isOpen() {
         return this._grab !== null;
     }
@@ -113,6 +123,9 @@ export class Launcher {
     /** @param {string} mode - 'search' or 'clipboard' */
     toggle(mode) {
         const engine = this._engines[mode];
+        // There is no clipboard mode while the history is off.
+        if (!engine)
+            return;
         if (this.isOpen && this._engine === engine) {
             this.close();
         } else if (this.isOpen) {
@@ -257,6 +270,7 @@ export class Launcher {
         }
 
         if (items.length) {
+            this._empty.hide();
             const box = new St.BoxLayout({vertical: true, x_expand: true});
             box.add_child(new St.Label({style_class: 'lumen-heading', text: title}));
             const rows = items.map(item => this._createRow(id, item));
